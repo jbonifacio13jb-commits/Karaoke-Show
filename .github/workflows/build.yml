@@ -4,7 +4,7 @@ name: Compilar KARAOKE SHOW
 on:
   push:
     paths:
-      - 'KARAOKE_SHOW_TV_0.8_GITHUB_ACTIONS.zip'
+      - 'KARAOKE_SHOW_TV_0.9.1_INDEX_APROVADO.zip'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -34,30 +34,55 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager não encontrado"
             exit 1
           fi
-          echo "Android SDK: $SDK_ROOT"
-          echo "SDK Manager: $SDKMANAGER"
+
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Extrair projeto
         run: |
-          test -f KARAOKE_SHOW_TV_0.8_GITHUB_ACTIONS.zip
+          ZIP="KARAOKE_SHOW_TV_0.9.1_INDEX_APROVADO.zip"
+
+          test -f "$ZIP" || {
+            echo "ERRO: ZIP não encontrado"
+            exit 1
+          }
+
           mkdir projeto
-          unzip -q KARAOKE_SHOW_TV_0.8_GITHUB_ACTIONS.zip -d projeto
-          test -f projeto/app/build.gradle || test -f projeto/app/build.gradle.kts
+          unzip -q "$ZIP" -d projeto
+
+          ROOT="$(find projeto -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -print -quit | xargs -r dirname)"
+
+          if [ -z "$ROOT" ]; then
+            echo "ERRO: projeto Gradle não encontrado"
+            find projeto -maxdepth 4 -type f
+            exit 1
+          fi
+
+          test -f "$ROOT/app/build.gradle" || \
+          test -f "$ROOT/app/build.gradle.kts"
+
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+
+          echo "Projeto encontrado em: $ROOT"
+          find "$ROOT/app/src/main" -maxdepth 3 -type f
 
       - name: Compilar APK
-        working-directory: projeto
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: KARAOKE-SHOW-APK
-          path: projeto/app/build/outputs/apk/debug/app-debug.apk
+          name: KARAOKE-SHOW-0.9.1-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
