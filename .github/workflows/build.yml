@@ -1,5 +1,4 @@
 
-
 name: Compilar KARAOKE SHOW
 
 on:
@@ -31,26 +30,34 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar SDK
+      - name: Preparar Android SDK
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager não encontrado"
+            exit 1
+          fi
+          echo "Android SDK: $SDK_ROOT"
+          echo "SDK Manager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extrair projeto
         run: |
+          test -f KARAOKE_SHOW_TV_0.8_GITHUB_ACTIONS.zip
           mkdir projeto
           unzip -q KARAOKE_SHOW_TV_0.8_GITHUB_ACTIONS.zip -d projeto
+          test -f projeto/app/build.gradle || test -f projeto/app/build.gradle.kts
 
       - name: Compilar APK
         working-directory: projeto
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Disponibilizar APK
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: KARAOKE-SHOW-APK
           path: projeto/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
